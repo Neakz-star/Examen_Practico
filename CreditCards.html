@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Examen Practico</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #ffffff;
+      color: #111;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 12px;
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .buttons button {
+      border: 1px solid #999;
+      background: #f2f2f2;
+      padding: 10px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .buttons button.active {
+      background: #dfeaff;
+      border-color: #5a7bd8;
+      font-weight: bold;
+    }
+
+    .panel {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 16px;
+      background: #fff;
+    }
+
+    .panel h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+
+    .panel p {
+      font-size: 14px;
+      color: #555;
+      margin-bottom: 10px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+
+    .stat-box {
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      padding: 12px;
+      background: #fafafa;
+    }
+
+    .stat-box .label {
+      display: block;
+      color: #666;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    .stat-box .value {
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 8px;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    th {
+      background: #efefef;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .svg-wrap {
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #fff;
+      overflow: hidden;
+      margin-top: 8px;
+      min-height: 420px;
+    }
+
+    .note {
+      color: #666;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Examen Practico</h1>
+
+    <div class="buttons" id="buttons">
+      <button data-key="peso" class="active">Peso</button>
+      <button data-key="altura">Altura</button>
+      <button data-key="color">Color</button>
+      <button data-key="velocidad">Velocidad</button>
+    </div>
+
+    <div class="panel">
+      <h2 id="selected-title">Peso</h2>
+      <p id="selected-note"></p>
+      <div class="stats" id="stats-boxes"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Frecuencias</h2>
+      <p id="frequency-note"></p>
+      <div class="table-wrap" id="frequency-table"></div>
+    </div>
+
+    <div class="charts">
+      <div class="panel">
+        <h2>Frecuencia absoluta</h2>
+        <div class="svg-wrap" id="bar-chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Frecuencia relativa</h2>
+        <div class="svg-wrap" id="pie-chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Frecuencia acumulada</h2>
+        <div class="svg-wrap" id="cumulative-chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Poligono de frecuencias</h2>
+        <div class="svg-wrap" id="polygon-chart"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
+    const percentFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const palette = ['#4e79a7', '#f28e2b', '#76b7b2', '#e15759', '#59a14f', '#edc948', '#b07aa1', '#ff9da7'];
+
+    const state = {
+      rows: [],
+      selectedKey: 'peso'
+    };
+
+    const config = {
+      peso: { label: 'Peso', type: 'numeric' },
+      altura: { label: 'Altura', type: 'numeric' },
+      velocidad: { label: 'Velocidad', type: 'numeric' },
+      color: { label: 'Color', type: 'categorical' }
+    };
+
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/);
+      const headers = lines.shift().split(',');
+      return lines.filter(Boolean).map((line) => {
+        const values = line.split(',');
+        const row = {};
+        headers.forEach((header, index) => {
+          const value = (values[index] || '').trim();
+          if (header === 'peso' || header === 'altura' || header === 'velocidad') {
+            row[header] = value === 'NA' || value === '' ? null : Number(value);
+          } else {
+            row[header] = value;
+          }
+        });
+        return row;
+      });
+    }
+
+    function getValues(rows, key) {
+      return rows.map((row) => row[key]).filter((value) => Number.isFinite(value));
+    }
+
+    function mean(values) {
+      return values.reduce((sum, value) => sum + value, 0) / values.length;
+    }
+
+    function median(values) {
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+    }
+
+    function mode(values) {
+      const counts = new Map();
+      values.forEach((value) => counts.set(value, (counts.get(value) || 0) + 1));
+      const maxCount = Math.max(...counts.values());
+      const modes = [...counts.entries()].filter(([, count]) => count === maxCount).map(([value]) => value);
+      return modes.length === values.length ? ['Sin moda'] : modes;
+    }
+
+    function categoricalMode(values) {
+      const counts = new Map();
+      values.forEach((value) => counts.set(value || 'NA', (counts.get(value || 'NA') || 0) + 1));
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+      return sorted[0][0];
+    }
+
+    function frequencyTable(values) {
+      const counts = new Map();
+      values.forEach((value) => {
+        const key = Number.isFinite(value) ? String(value) : String(value || 'NA');
+        counts.set(key, (counts.get(key) || 0) + 1);
+      });
+      const total = values.length;
+      return [...counts.entries()]
+        .map(([value, fa]) => ({ value, fa, fr: fa / total }))
+        .sort((a, b) => {
+          const aNum = Number(a.value);
+          const bNum = Number(b.value);
+          if (Number.isFinite(aNum) && Number.isFinite(bNum)) return aNum - bNum;
+          return a.value.localeCompare(b.value, 'es');
+        });
+    }
+
+    function groupedFrequency(values) {
+      const n = values.length;
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const bins = Math.max(5, Math.ceil(1 + Math.log2(n)));
+      const width = Math.ceil((((max - min) / bins) || 1) * 10) / 10;
+      const groups = Array.from({ length: bins }, (_, index) => {
+        const start = min + index * width;
+        const end = index === bins - 1 ? max : min + (index + 1) * width;
+        return { start, end, mid: (start + end) / 2, label: `${numberFormat.format(start)} - ${numberFormat.format(end)}`, fi: 0 };
+      });
+
+      values.forEach((value) => {
+        const index = Math.min(groups.length - 1, Math.max(0, Math.floor((value - min) / width)));
+        groups[index].fi += 1;
+      });
+
+      let cumulative = 0;
+      return groups.map((group) => {
+        cumulative += group.fi;
+        return {
+          ...group,
+          fa: group.fi,
+          fr: group.fi / n,
+          Fa: cumulative,
+          Fr: cumulative / n,
+          percent: (group.fi / n) * 100
+        };
+      });
+    }
+
+    function createSvg(width, height) {
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', height);
+      return svg;
+    }
+
+    function svgEl(name, attrs = {}) {
+      const node = document.createElementNS(svgNS, name);
+      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+      return node;
+    }
+
+    function renderStats(selectedKey) {
+      const { label, type } = config[selectedKey];
+      const values = getValues(state.rows, selectedKey);
+      const boxes = document.getElementById('stats-boxes');
+      let statsHtml = '';
+
+      if (type === 'numeric') {
+        const stats = {
+          mean: mean(values),
+          median: median(values),
+          mode: mode(values).map((value) => numberFormat.format(value)).join(', ')
+        };
+        statsHtml = `
+          <div class="stat-box"><span class="label">Media</span><div class="value">${numberFormat.format(stats.mean)}</div></div>
+          <div class="stat-box"><span class="label">Mediana</span><div class="value">${numberFormat.format(stats.median)}</div></div>
+          <div class="stat-box"><span class="label">Moda</span><div class="value">${stats.mode}</div></div>
+        `;
+      } else {
+        const moda = categoricalMode(state.rows.map((row) => row.color));
+        statsHtml = `
+          <div class="stat-box"><span class="label">Media</span><div class="value">No aplica</div></div>
+          <div class="stat-box"><span class="label">Mediana</span><div class="value">No aplica</div></div>
+          <div class="stat-box"><span class="label">Moda</span><div class="value">${moda}</div></div>
+        `;
+      }
+
+      boxes.innerHTML = statsHtml;
+      document.getElementById('selected-title').textContent = label;
+    }
+
+    function renderFrequencyTable(selectedKey) {
+      const { type } = config[selectedKey];
+      const wrap = document.getElementById('frequency-table');
+      let tableHtml = '';
+
+      if (type === 'numeric') {
+        const values = getValues(state.rows, selectedKey);
+        const groups = groupedFrequency(values);
+        tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>Intervalo</th>
+                  <th>fa</th>
+                  <th>fr</th>
+                  <th>fi</th>
+                  <th>fra</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${groups.map((group) => `
+                <tr>
+                  <td>${group.label}</td>
+                    <td>${group.fa}</td>
+                    <td>${percentFormat.format(group.fr * 100)}%</td>
+                    <td>${group.Fa}</td>
+                    <td>${percentFormat.format(group.Fr * 100)}%</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } else {
+        const counts = frequencyTable(state.rows.map((row) => row.color));
+        tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>Color</th>
+                  <th>fa</th>
+                  <th>fr</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${counts.map((item) => `
+                <tr>
+                  <td>${item.value}</td>
+                    <td>${item.fa}</td>
+                    <td>${percentFormat.format(item.fr * 100)}%</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      wrap.innerHTML = tableHtml;
+    }
+
+    function renderCharts(selectedKey) {
+      const { type } = config[selectedKey];
+      const bar = document.getElementById('bar-chart');
+      const pie = document.getElementById('pie-chart');
+      const cumulative = document.getElementById('cumulative-chart');
+      const polygon = document.getElementById('polygon-chart');
+
+      if (type !== 'numeric') {
+        const message = '<div style="padding:14px;color:#555;">No aplica para color.</div>';
+        bar.innerHTML = message;
+        pie.innerHTML = message;
+        cumulative.innerHTML = message;
+        polygon.innerHTML = message;
+        return;
+      }
+
+      const values = getValues(state.rows, selectedKey);
+      const groups = groupedFrequency(values);
+
+      drawBarChart(bar, groups);
+      drawPieChart(pie, groups);
+      drawLineChart(cumulative, groups, 'Fa', '#59a14f');
+      drawLineChart(polygon, groups, 'fa', '#f28e2b');
+    }
+
+    function drawBarChart(container, groups) {
+      const width = 960;
+      const height = 420;
+      const margin = { top: 30, right: 24, bottom: 90, left: 56 };
+      const innerWidth = width - margin.left - margin.right;
+      const innerHeight = height - margin.top - margin.bottom;
+      const maxValue = Math.max(...groups.map((group) => group.fa), 1);
+      const barWidth = innerWidth / groups.length;
+      const svg = createSvg(width, height);
+
+      groups.forEach((group, index) => {
+        const barHeight = (group.fa / maxValue) * innerHeight;
+        const x = margin.left + index * barWidth + 8;
+        const y = margin.top + innerHeight - barHeight;
+        svg.appendChild(svgEl('rect', { x, y, width: barWidth - 16, height: barHeight, fill: '#4e79a7' }));
+        const value = svgEl('text', { x: x + (barWidth - 16) / 2, y: y - 6, 'font-size': 11, fill: '#111', 'text-anchor': 'middle' });
+          value.textContent = group.fa;
+        svg.appendChild(value);
+        const label = svgEl('text', { x: x + (barWidth - 16) / 2, y: height - 16, 'font-size': 10, fill: '#555', 'text-anchor': 'middle' });
+        label.textContent = group.label;
+        svg.appendChild(label);
+      });
+
+      container.innerHTML = '';
+      container.appendChild(svg);
+    }
+
+    function drawPieChart(container, groups) {
+      const width = 960;
+      const height = 420;
+      const cx = 230;
+      const cy = 210;
+      const radius = 140;
+      const donut = 62;
+      const total = groups.reduce((sum, group) => sum + group.fa, 0);
+      const svg = createSvg(width, height);
+      let start = -Math.PI / 2;
+
+      groups.forEach((group, index) => {
+        const angle = (group.fa / total) * Math.PI * 2;
+        const end = start + angle;
+        const startOuter = { x: cx + radius * Math.cos(start), y: cy + radius * Math.sin(start) };
+        const endOuter = { x: cx + radius * Math.cos(end), y: cy + radius * Math.sin(end) };
+        const startInner = { x: cx + (radius - donut) * Math.cos(end), y: cy + (radius - donut) * Math.sin(end) };
+        const endInner = { x: cx + (radius - donut) * Math.cos(start), y: cy + (radius - donut) * Math.sin(start) };
+        const largeArc = angle > Math.PI ? 1 : 0;
+        const path = `M ${startOuter.x} ${startOuter.y} A ${radius} ${radius} 0 ${largeArc} 1 ${endOuter.x} ${endOuter.y} L ${startInner.x} ${startInner.y} A ${radius - donut} ${radius - donut} 0 ${largeArc} 0 ${endInner.x} ${endInner.y} Z`;
+        svg.appendChild(svgEl('path', { d: path, fill: palette[index % palette.length] }));
+        start = end;
+      });
+
+      svg.appendChild(svgEl('circle', { cx, cy, r: radius - donut - 5, fill: '#fff' }));
+      const totalLabel = svgEl('text', { x: cx, y: cy + 5, 'font-size': 22, fill: '#111', 'text-anchor': 'middle', 'font-weight': 'bold' });
+        totalLabel.textContent = groups.reduce((sum, group) => sum + group.fa, 0);
+      svg.appendChild(totalLabel);
+
+      let legendY = 54;
+      groups.forEach((group, index) => {
+        svg.appendChild(svgEl('rect', { x: 500, y: legendY - 10, width: 14, height: 14, fill: palette[index % palette.length] }));
+        const label = svgEl('text', { x: 522, y: legendY, 'font-size': 13, fill: '#222' });
+          label.textContent = `${group.label} - ${percentFormat.format(group.fr * 100)}%`;
+        svg.appendChild(label);
+        legendY += 40;
+      });
+
+      container.innerHTML = '';
+      container.appendChild(svg);
+    }
+
+    function drawLineChart(container, groups, key, color) {
+      const width = 960;
+      const height = 420;
+      const margin = { top: 30, right: 24, bottom: 90, left: 56 };
+      const innerWidth = width - margin.left - margin.right;
+      const innerHeight = height - margin.top - margin.bottom;
+      const values = groups.map((group) => group[key]);
+      const maxValue = Math.max(...values, 1);
+      const step = groups.length > 1 ? innerWidth / (groups.length - 1) : innerWidth;
+      const points = groups.map((group, index) => ({
+        x: margin.left + index * step,
+        y: margin.top + innerHeight - (group[key] / maxValue) * innerHeight,
+        label: group.label,
+        value: group[key]
+      }));
+      const svg = createSvg(width, height);
+
+      const polyline = svgEl('polyline', {
+        fill: 'none',
+        stroke: color,
+        'stroke-width': 3,
+        points: points.map((point) => `${point.x},${point.y}`).join(' ')
+      });
+      svg.appendChild(polyline);
+
+      points.forEach((point) => {
+        svg.appendChild(svgEl('circle', { cx: point.x, cy: point.y, r: 5, fill: color }));
+        const value = svgEl('text', { x: point.x, y: point.y - 8, 'font-size': 11, fill: '#111', 'text-anchor': 'middle' });
+        value.textContent = point.value === undefined ? 0 : point.value;
+        svg.appendChild(value);
+        const label = svgEl('text', { x: point.x, y: height - 16, 'font-size': 10, fill: '#555', 'text-anchor': 'middle' });
+        label.textContent = point.label;
+        svg.appendChild(label);
+      });
+
+      container.innerHTML = '';
+      container.appendChild(svg);
+    }
+
+    function setActiveButton(key) {
+      document.querySelectorAll('#buttons button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.key === key);
+      });
+    }
+
+    function render(selectedKey) {
+      state.selectedKey = selectedKey;
+      setActiveButton(selectedKey);
+      renderStats(selectedKey);
+      renderFrequencyTable(selectedKey);
+      renderCharts(selectedKey);
+    }
+
+    async function init() {
+      const response = await fetch('CreditCards.csv');
+      const text = await response.text();
+      state.rows = parseCsv(text);
+
+      document.getElementById('buttons').addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-key]');
+        if (!button) return;
+        render(button.dataset.key);
+      });
+
+      render(state.selectedKey);
+    }
+
+    init();
+  </script>
+</body>
+</html>
