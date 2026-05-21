@@ -5,7 +5,7 @@ import threading
 import webbrowser
 
 
-PORT = 8000
+PORT = 5000
 
 
 def main() -> None:
